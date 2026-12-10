@@ -14,13 +14,21 @@
 (function () {
   'use strict';
   const AL = window.ActivityLayout, M = window.ActivityModel, SAMPLES = window.ActivitySamples, ST = window.ActivityStorage;
+  const H = window.ActivityHierarchy;
   const HEADER = AL.DEFAULTS.laneHeaderHeight;
   const $ = sel => document.querySelector(sel);
   const svg = $('#canvas');
 
   const state = {
     doc: null,
-    name: 'order-fulfilment',
+    root: null,
+    activityPath: [],
+    hierarchyView: H.newView(),
+    nestedSel: null,
+    viewKey: null,
+    baseline: null,
+    savedName: null,
+    name: 'gh-nested',
     sel: null,          // { kind: 'node' | 'edge' | 'lane', id: string }
     mode: 'select',     // 'select' | 'addNode' | 'connect'
     connectFrom: null,
@@ -39,7 +47,23 @@
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
   ));
   const r1 = v => Math.round(v * 10) / 10;
-  const snapshot = () => JSON.stringify(state.doc);
+  const snapshot = () => JSON.stringify(state.root || state.doc);
+  function restoreSnapshot(text) {
+    state.root = JSON.parse(text);
+    state.doc = H.graphAt(state.root,state.activityPath) || state.root;
+    state.nestedSel = null;
+  }
+  const hasHierarchy = () => !!state.root?.meta?.hierarchy;
+  const viewStorageKey = () => 'adstudio:view:'+state.name+':'+state.viewKey;
+  function saveView() {
+    state.hierarchyView.viewport = {...state.view};
+    if (state.viewKey) try { localStorage.setItem(viewStorageKey(),JSON.stringify(state.hierarchyView)); } catch (_) {}
+  }
+  function documentForSave() {
+    saveView();
+    if (!state.viewKey) state.root.meta.hierarchyView = JSON.parse(JSON.stringify(state.hierarchyView));
+    return H.serialize(state.root);
+  }
 
   let toastTimer = 0;
   function toast(msg, ms) {
@@ -55,8 +79,10 @@
   }
 
   function select(kind, id) {
+    const wasNested=!!state.nestedSel;
+    state.nestedSel = null;
     const next = kind ? { kind, id } : null;
-    const changed = JSON.stringify(next) !== JSON.stringify(state.sel);
+    const changed = wasNested || JSON.stringify(next) !== JSON.stringify(state.sel);
     state.sel = next;
     if (changed) renderProps();
   }
@@ -86,7 +112,7 @@
   function undo() {
     if (!state.undo.length) return;
     state.redo.push(snapshot());
-    state.doc = JSON.parse(state.undo.pop());
+    restoreSnapshot(state.undo.pop());
     state.dirty = true;
     $('#opt-uml').checked = shapeMode() !== 'rect';
     validateSelection();
@@ -97,7 +123,7 @@
   function redo() {
     if (!state.redo.length) return;
     state.undo.push(snapshot());
-    state.doc = JSON.parse(state.redo.pop());
+    restoreSnapshot(state.redo.pop());
     state.dirty = true;
     $('#opt-uml').checked = shapeMode() !== 'rect';
     validateSelection();
@@ -198,19 +224,19 @@
     return { x: a.x + dirX * dist, y: a.y - 11, w };
   }
 
-  function edgeMarkup(doc, clean) {
+  function edgeMarkup(doc, clean, scene=null, nested=false) {
     let s = '';
     for (const e of doc.edges) {
       const pts = M.edgePoints(doc, e);
       if (pts.length < 2) continue;
-      const sel = !clean && selected('edge', e.id);
+      const sel = !clean && (nested ? state.nestedSel?.kind==='edge' && state.nestedSel.id===e.id && JSON.stringify(state.nestedSel.path)===JSON.stringify(scene.path) : selected('edge',e.id));
       const d = 'M' + pts.map(p => `${r1(p.x)} ${r1(p.y)}`).join(' L');
       const isBack = Boolean(e.isBackEdge);
       const marker = sel ? 'arr-sel' : e.manual ? 'arr-man' : isBack ? 'arr-back' : 'arr';
-      const lineCls = `edge-line${isBack ? ' back-edge' : ''}${e.manual ? ' manual' : ''}`;
-      s += `<g class="edge ${sel ? 'selected' : ''}" data-kind="edge" data-id="${esc(e.id)}">`;
+      const lineCls = `edge-line${isBack ? ' back-edge' : ''}${e.manual ? ' manual' : ''}${H.edgeKind(e)==='object'?' object-flow':''}`;
+      s += `<g class="edge ${sel ? 'selected' : ''}" data-kind="edge" data-id="${esc(e.id)}" data-flow-kind="${H.edgeKind(e)}">`;
       if (!clean) s += `<path class="edge-hit" d="${d}"/>`;
-      s += `<path class="${lineCls}" d="${d}" marker-end="url(#${marker})"/>`;
+      s += `<path class="${lineCls}" d="${d}" ${scene?.children.get(e.to)?.child && e.targetEndpoint?'':'marker-end="url(#'+marker+')"'}/>`;
       if (e.label) {
         const lp = edgeLabelCenter(pts, e.label);
         s += `<rect class="edge-label-bg" x="${r1(lp.x - lp.w / 2)}" y="${r1(lp.y - 8.5)}" width="${r1(lp.w)}" height="17"/>`;
@@ -225,7 +251,7 @@
     let s = '';
     if (state.sel && state.sel.kind === 'edge') {
       const e = doc.edges.find(x => x.id === state.sel.id);
-      if (e) {
+      if (e && ![e.from,e.to].some(id=>H.childId(state.root,M.nodeById(doc,id)))) {
         const pts = M.edgePoints(doc, e);
         // 1. Segment midpoint slide handles (square)
         for (let i = 0; i + 1 < pts.length; i++) {
@@ -253,9 +279,9 @@
     return s;
   }
 
-  function nodeMarkup(doc, clean) {
+  function nodeMarkup(doc, clean, localShape) {
     let s = '';
-    const sm = shapeMode();
+    const sm = localShape || shapeMode();
     const d = state.drag;
     const connectOver = d && d.type === 'connect' ? d.over : null;
     for (const n of doc.nodes) {
@@ -287,7 +313,7 @@
         if (n.label) s += `<text class="side-label" x="${n.x + n.width + 5}" y="${n.y + 9}">${esc(n.label)}</text>`;
       } else {
         const disp = n.label || (n.type !== 'action' ? n.type.toUpperCase() : '');
-        s += `<rect class="shape-rect" x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}" rx="8"/>`;
+        s += `<rect class="shape-rect${/object/i.test(n.semanticType || n.type)?' object-node':''}" x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}" rx="${/object/i.test(n.semanticType || n.type)?0:8}"/>`;
         const lines = AL.wrapLabel(disp, n.width - 20);
         lines.forEach((ln, i) => {
           s += `<text x="${cx}" y="${r1(cy + (i - (lines.length - 1) / 2) * AL.LINE_HEIGHT + 4.5)}" text-anchor="middle">${esc(ln)}</text>`;
@@ -302,14 +328,74 @@
     return s;
   }
 
+  // Render each definition in its own local SVG coordinate system. No model
+  // nodes or endpoints are rewritten when the presentation changes.
+  function hierarchyMarkup(scene, clean=false, nested=false) {
+    let out = `<g class="activity-level" data-activity-path="${esc(JSON.stringify(scene.path))}">`;
+    out += `<g class="edges">${edgeMarkup(scene.projected,clean,scene,nested)}</g>`;
+    for(const n of scene.graph.nodes) {
+      const entry = scene.children.get(n.id);
+      if(!entry) {
+        const chosen = nested && state.nestedSel?.id === n.id && JSON.stringify(state.nestedSel.path)===JSON.stringify(scene.path);
+        out += `<g class="${chosen?'nested-selected':''}">${nodeMarkup({...scene.graph,nodes:[n]},clean||nested,scene.graph.meta.shapeMode)}</g>`;
+        continue;
+      }
+      const b=entry.box, mode=entry.mode, label=n.label || n.id;
+      const chosen=(!nested && selected('node',n.id)) || (nested && state.nestedSel?.id===n.id && JSON.stringify(state.nestedSel.path)===JSON.stringify(scene.path));
+      out += `<g class="hierarchy-instance hierarchy-${mode}${chosen?' selected':''}" data-hierarchy-path="${esc(JSON.stringify(entry.path))}" data-mode="${mode}"><title>${esc(label)} · ${mode}</title>
+        <rect class="hierarchy-boundary" data-kind="node" data-id="${esc(n.id)}" x="${b.x}" y="${b.y}" width="${b.width}" height="${b.height}" rx="8"/>
+        <text class="hierarchy-title" x="${b.x+b.width/2}" y="${mode==='collapsed'?b.y+b.height/2+4:b.y+17}" text-anchor="middle" pointer-events="none">${esc(label)}</text>`;
+      if(entry.child) {
+        const t=entry.transform;
+        out += `<g class="hierarchy-content" opacity="${mode==='faded'?.25:1}" transform="translate(${t.x} ${t.y}) scale(${t.k})">${hierarchyMarkup(entry.child,clean,true)}</g>`;
+        for(const link of H.continuations(scene,entry)) {
+          const d='M'+link.points.map(p=>p.x+' '+p.y).join(' L');
+          out += `<path class="boundary-continuation ${H.edgeKind(link.edge)==='object'?'object-flow':''}" data-edge-id="${esc(link.edge.id)}" data-flow-kind="${H.edgeKind(link.edge)}" d="${d}" ${link.side==='target'?'marker-end="url(#arr)"':''} opacity="${mode==='faded'?.25:1}"/>`;
+        }
+      }
+      out += '</g>';
+    }
+    return out+'</g>';
+  }
+  function peripheralMarkup(scene) {
+    if(!state.hierarchyView.external || !state.activityPath.length) return '';
+    const b=scene.bounds;
+    const links=H.externalConnections(state.root,state.activityPath);
+    let out='', left=0,right=0;
+    for(const link of links) {
+      const incoming=link.side==='target', i=incoming?left++:right++;
+      const x=incoming?b.x-210:b.x+b.width+60, y=b.y+65+i*66;
+      const n=link.endpoint && M.nodeById(scene.projected,String(link.endpoint.nodeId));
+      const p=n?AL.portPoint(n,link.endpoint.port || {side:incoming?'left':'right',ratio:.5},scene.graph.meta.shapeMode):{x:incoming?b.x:b.x+b.width,y:y+17};
+      const q={x:incoming?x+150:x,y:y+17}, mid=(p.x+q.x)/2;
+      const pts=incoming?[q,{x:mid,y:q.y},{x:mid,y:p.y},p]:[p,{x:mid,y:p.y},{x:mid,y:q.y},q];
+      const type=H.edgeKind(link.edge);
+      out += `<g class="external-connection" data-edge-id="${esc(link.edge.id)}" data-flow-kind="${type}" data-external-node="${esc(link.externalNode.id)}">
+        <title>${esc(link.edge.id)} · ${esc(link.externalNode.id)} · ${esc(link.endpoint?.nodeId || 'interface')}</title>
+        <path class="boundary-continuation ${type==='object'?'object-flow':''}" d="M${pts.map(p=>p.x+' '+p.y).join(' L')}" marker-end="url(#arr)"/>
+        <rect class="external-placeholder" x="${x}" y="${y}" width="150" height="34" rx="5"/>
+        <text x="${x+75}" y="${y+13}" text-anchor="middle">${esc((incoming?'From ':'To ')+(link.externalNode.label||link.externalNode.id))}</text>
+        <text class="external-label" x="${x+75}" y="${y+27}" text-anchor="middle">${esc(type+(link.edge.label?' · '+link.edge.label:''))}</text></g>`;
+    }
+    return out;
+  }
+  function diagramMarkup(doc,clean=false) {
+    if(!hasHierarchy()) return `<g class="edges">${edgeMarkup(doc,clean)}</g><g class="nodes">${nodeMarkup(doc,clean)}</g>`;
+    const scene=H.scene(state.root,state.hierarchyView,state.activityPath);
+    return hierarchyMarkup(scene,clean)+peripheralMarkup(scene);
+  }
   function render() {
     const doc = state.doc;
     if (!doc) return;
     const v = state.view;
     svg.innerHTML = MARKERS +
       `<g id="vp" transform="translate(${r1(v.x)} ${r1(v.y)}) scale(${v.k})">` +
-      `<g class="lanes">${laneMarkup(doc)}</g><g class="edges">${edgeMarkup(doc)}</g>` +
-      `<g class="nodes">${nodeMarkup(doc)}</g><g class="handles">${handleMarkup(doc)}</g></g>`;
+      `<g class="lanes">${laneMarkup(doc)}</g>${diagramMarkup(doc)}<g class="handles">${handleMarkup(doc)}</g></g>`;
+    $('#hierarchy-controls').hidden = !hasHierarchy();
+    $('#depth-select').value = String(state.hierarchyView.depth);
+    $('#external-toggle').checked = state.hierarchyView.external;
+    $('#external-option').hidden = !state.activityPath.length;
+    $('#activity-context').textContent=state.activityPath.length ? state.activityPath.map((id,i)=>M.nodeById(H.graphAt(state.root,state.activityPath.slice(0,i)),id)?.label||id).join(' / ') : 'Main Activity';
     svg.setAttribute('class', 'mode-' + state.mode + (state.drag && state.drag.type === 'pan' ? ' panning' : ''));
     $('#zoom-label').textContent = Math.round(v.k * 100) + '%';
     document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === state.mode));
@@ -328,10 +414,13 @@
     const doc = state.doc;
     if (!doc) return;
     const rect = svg.getBoundingClientRect();
-    const W = doc.lanes.reduce((s, l) => s + l.width, 0) || 400;
-    const H = doc.lanes.length ? doc.lanes[0].height : 400;
-    const k = Math.max(0.2, Math.min(1.25, (rect.width - 48) / W, (rect.height - 48) / H));
-    state.view = { k, x: Math.max(20, (rect.width - W * k) / 2), y: 18 };
+    const b = hasHierarchy() ? H.scene(state.root,state.hierarchyView,state.activityPath).bounds : null;
+    const pad = state.activityPath.length && state.hierarchyView.external ? 220 : 0;
+    const minX = b ? Math.min(0,b.x)-pad : 0, minY=b?Math.min(0,b.y):0;
+    const W = Math.max(doc.lanes.reduce((s,l)=>s+l.width,0)||400,b?b.x+b.width:0)-minX+pad;
+    const height = Math.max(doc.lanes[0]?.height || 400,b?b.y+b.height:0)-minY;
+    const k = Math.max(.05, Math.min(1.25, (rect.width-48)/W,(rect.height-48)/height));
+    state.view={k,x:Math.max(20,(rect.width-W*k)/2)-minX*k,y:18-minY*k};
     render();
   }
 
@@ -344,14 +433,18 @@
     .edge-label-bg{fill:rgba(255,255,255,0.92);stroke:#cbd5e1;stroke-width:0.8;rx:3}
     .edge-label{font-size:11px;fill:#334155;dominant-baseline:central}
     .shape-rect{fill:#eff6ff;stroke:#2563eb;stroke-width:1.6}.shape-diamond{fill:#fef9c3;stroke:#ca8a04;stroke-width:1.6}
-    .shape-dark{fill:#1e293b}.shape-ring{fill:#fff;stroke:#1e293b;stroke-width:2}.side-label{font-size:11.5px;fill:#334155;font-weight:600}`;
+    .shape-dark{fill:#1e293b}.shape-ring{fill:#fff;stroke:#1e293b;stroke-width:2}.side-label{font-size:11.5px;fill:#334155;font-weight:600}
+    .hierarchy-boundary{fill:#f8fafc;stroke:#2563eb;stroke-width:1.7}.hierarchy-normal>.hierarchy-boundary,.hierarchy-compact>.hierarchy-boundary{stroke-dasharray:2 4}.hierarchy-collapsed>.hierarchy-boundary{stroke-width:3.5}.hierarchy-title{font-weight:700;fill:#1e40af}.boundary-continuation{fill:none;stroke:#334155;stroke-width:1.6}.object-flow{stroke:#087d78!important;stroke-dasharray:5 3}.object-node{fill:#ecfdf5;stroke:#087d78}.external-placeholder{fill:#f0fdfa;stroke:#087d78;stroke-dasharray:3 2}.external-label{font-size:9px}`;
 
   function exportSVG() {
     const doc = state.doc;
-    const W = doc.lanes.reduce((s, l) => s + l.width, 0);
-    const H = doc.lanes.length ? doc.lanes[0].height : 400;
-    const body = `<g>${laneMarkup(doc, true)}</g><g>${edgeMarkup(doc, true)}</g><g>${nodeMarkup(doc, true)}</g>`;
-    const text = `<svg xmlns="http://www.w3.org/2000/svg" width="${W + 20}" height="${H + 20}" viewBox="-10 -10 ${W + 20} ${H + 20}"><style>${EXPORT_STYLE}</style>${MARKERS}<rect x="-10" y="-10" width="${W + 20}" height="${H + 20}" fill="#fff"/>${body}</svg>`;
+    const b=hasHierarchy()?H.scene(state.root,state.hierarchyView,state.activityPath).bounds:null;
+    const pad=state.activityPath.length&&state.hierarchyView.external?230:0;
+    const minX=Math.min(0,b?.x||0)-pad,minY=Math.min(0,b?.y||0);
+    const W=Math.max(doc.lanes.reduce((s,l)=>s+l.width,0),b?b.x+b.width:0)-minX+pad;
+    const height=Math.max(doc.lanes[0]?.height||400,b?b.y+b.height:0)-minY;
+    const body = `<g>${laneMarkup(doc,true)}</g>${diagramMarkup(doc,true)}`;
+    const text = `<svg xmlns="http://www.w3.org/2000/svg" width="${W + 20}" height="${height + 20}" viewBox="${minX-10} ${minY-10} ${W + 20} ${height + 20}"><style>${EXPORT_STYLE}</style>${MARKERS}<rect x="${minX-10}" y="${minY-10}" width="${W + 20}" height="${height + 20}" fill="#fff"/>${body}</svg>`;
     download(ST.safeName(state.name) + '.svg', text, 'image/svg+xml');
   }
 
@@ -379,7 +472,10 @@
     const el = document.elementFromPoint(e.clientX, e.clientY);
     const t = el && el.closest ? el.closest('[data-kind]') : null;
     if (!t || !svg.contains(t)) return { kind: null };
-    return { kind: t.dataset.kind, id: t.dataset.id, index: Number(t.dataset.index) };
+    const level=t.closest('[data-activity-path]');
+    const path=level?JSON.parse(level.dataset.activityPath):state.activityPath;
+    const nested=path.length>state.activityPath.length;
+    return {kind:nested?'nested-'+t.dataset.kind:t.dataset.kind,id:t.dataset.id,index:Number(t.dataset.index),path,level};
   }
 
   function laneInsertIndex(d) {
@@ -443,7 +539,12 @@
   svg.addEventListener('pointerdown', e => {
     if (e.button !== 0 && e.button !== 1) return;
     svg.focus({ preventScroll: true });
-    const t = infoAt(e);
+    let t = infoAt(e);
+    if(hasHierarchy() && state.mode==='select' && (!t.kind || t.kind==='lane-body')){
+      const h=findHierarchy(e);
+      if(h){const box=h.querySelector('.hierarchy-boundary'),level=box.closest('[data-activity-path]'),path=JSON.parse(level.dataset.activityPath);
+        t={kind:path.length>state.activityPath.length?'nested-node':'node',id:box.dataset.id,path,level,index:NaN};}
+    }
     const p = toDiagram(e);
     const doc = state.doc;
 
@@ -499,6 +600,19 @@
     }
 
     switch (t.kind) {
+      case 'nested-node': {
+        const graph=H.graphAt(state.root,t.path), n=M.nodeById(graph,t.id);
+        if(!n) break;
+        select(null);
+        state.nestedSel={path:t.path,id:t.id,kind:'node'};
+        renderProps();
+        const matrix=t.level.getScreenCTM().inverse();
+        const pt=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix);
+        state.drag={type:'nested-node',path:t.path,id:t.id,matrix,dx:pt.x-n.x,dy:pt.y-n.y,before:snapshot(),moved:false};
+        break;
+      }
+      case 'nested-edge':
+        select(null); state.nestedSel={path:t.path,id:t.id,kind:'edge'}; renderProps(); break;
       case 'node': {
         const n = M.nodeById(doc, t.id);
         select('node', t.id);
@@ -550,6 +664,13 @@
       return;
     }
     switch (d.type) {
+      case 'nested-node': {
+        const graph=H.graphAt(state.root,d.path),pt=new DOMPoint(e.clientX,e.clientY).matrixTransform(d.matrix);
+        const n=M.nodeById(graph,d.id);
+        if(!d.moved && Math.hypot(pt.x-d.dx-n.x,pt.y-d.dy-n.y)<1)return;
+        M.moveNode(graph,d.id,pt.x-d.dx,pt.y-d.dy,{free:true});
+        graph.meta.layoutState='modified'; d.moved=true; requestRender(); break;
+      }
       case 'pan':
         state.view.x = d.vx + e.clientX - d.sx;
         state.view.y = d.vy + e.clientY - d.sy;
@@ -623,6 +744,7 @@
     state.snapGuideX = null;
     const doc = state.doc;
     switch (d.type) {
+      case 'nested-node':
       case 'node':
         if (d.moved) commit(d.before);
         break;
@@ -652,6 +774,7 @@
         if (d.moved) commit(d.before);
         break;
     }
+    saveView();
     render();
     refreshPropsValues();
   }
@@ -662,27 +785,30 @@
     if (!state.drag && state.hover) { state.hover = null; requestRender(); }
   });
 
+  function zoomAt(factor,mx,my) {
+    const v=state.view,k=Math.min(64,Math.max(.05,v.k*factor));
+    v.x=mx-(mx-v.x)*k/v.k; v.y=my-(my-v.y)*k/v.k; v.k=k;
+    applyView(); saveView();
+  }
+  function zoomCenter(factor) {const r=svg.getBoundingClientRect();zoomAt(factor,r.width/2,r.height/2);}
   svg.addEventListener('wheel', e => {
     e.preventDefault();
     const r = svg.getBoundingClientRect();
     const mx = e.clientX - r.left, my = e.clientY - r.top;
-    const v = state.view;
-    const k = Math.min(3, Math.max(0.15, v.k * Math.exp(-e.deltaY * 0.0015)));
-    v.x = mx - (mx - v.x) * k / v.k;
-    v.y = my - (my - v.y) * k / v.k;
-    v.k = k;
-    applyView();
+    zoomAt(Math.exp(-e.deltaY*.0015),mx,my);
   }, { passive: false });
 
-  $('#btn-zoom-in').addEventListener('click', () => { state.view.k = Math.min(3, state.view.k * 1.15); applyView(); });
-  $('#btn-zoom-out').addEventListener('click', () => { state.view.k = Math.max(0.15, state.view.k / 1.15); applyView(); });
-  $('#btn-fit').addEventListener('click', fit);
+  $('#btn-zoom-in').addEventListener('click',()=>zoomCenter(1.15));
+  $('#btn-zoom-out').addEventListener('click',()=>zoomCenter(1/1.15));
+  $('#btn-fit').addEventListener('click',()=>{fit();saveView();});
 
   window.addEventListener('keydown', e => {
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName);
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); save(); return; }
-    if (typing) return;
+    if (typing || document.activeElement?.isContentEditable) return;
+    if(document.activeElement===svg && mod && ['+','=','-','_'].includes(e.key)) { e.preventDefault(); zoomCenter(['+','='].includes(e.key)?1.15:1/1.15); return; }
+    if(document.activeElement===svg && !mod && ['1','2','3'].includes(e.key) && hasHierarchy()) { e.preventDefault(); changeDepth(Number(e.key)); return; }
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
     if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
     if (e.key === 'Escape' || e.key.toLowerCase() === 'v') { setMode('select'); return; }
@@ -757,6 +883,11 @@
     const s = state.sel, doc = state.doc;
     if (!doc) return;
     let h = '';
+    if(state.nestedSel) {
+      const x=state.nestedSel,g=H.graphAt(state.root,x.path),obj=x.kind==='node'?M.nodeById(g,x.id):g.edges.find(e=>e.id===x.id);
+      box.innerHTML=`<h2>子活動 · ${esc(x.id)}</h2><p>${esc(obj?.label||obj?.id||'')}</p><p class="muted small">局部座標；可拖曳節點。完整屬性編輯請在獨立子活動視窗進行。</p>`;
+      return;
+    }
     if (!s) {
       h = `<h2>選取項目屬性</h2><p class="muted small">點擊畫布上的節點、箭頭連線或泳道標題以檢視或修改屬性。</p>`;
     } else if (s.kind === 'node') {
@@ -976,18 +1107,26 @@
   function loadInput(data, name, quiet) {
     let res;
     try {
-      res = M.prepare(data, layoutOptions());
+      res = H.prepare(data, layoutOptions());
     } catch (err) {
       toast('無法載入：' + err.message, 5000);
       return false;
     }
-    state.doc = res.doc;
+    state.root=res.doc;
+    state.baseline=JSON.parse(JSON.stringify(res.doc));
+    state.savedName=null;
+    state.activityPath=[];
+    state.viewKey=null;
+    state.doc=res.doc;
+    state.nestedSel=null;
+    state.hierarchyView=H.newView(res.doc.meta.hierarchyView);
     state.name = name || (res.doc.meta && res.doc.meta.name) || 'untitled';
     state.undo = [];
     state.redo = [];
     state.sel = null;
     state.mode = 'select';
     state.dirty = res.mode !== 'restored';
+    $('#doc-name').readOnly=false;
     $('#opt-uml').checked = shapeMode() !== 'rect';
     if (res.mode === 'auto') {
       res.doc.meta.autoMetrics = AL.computeMetrics(res.doc, shapeMode());
@@ -995,6 +1134,7 @@
     renderProps();
     afterChange();
     fit();
+    if(state.hierarchyView.viewport) {state.view={...state.hierarchyView.viewport};render();}
     if (!quiet) {
       const msg = {
         restored: '已完整還原儲存的排版（未重新自動排版）',
@@ -1007,14 +1147,29 @@
     return true;
   }
 
+  async function saveShared(name) {
+    const edited=documentForSave();
+    let latest=null;
+    if(state.savedName===name || state.viewKey) {
+      try {latest=H.prepare(await ST.load(name),layoutOptions()).doc;}catch(err){ if(state.viewKey)throw err; }
+    }
+    const data=latest?H.serialize(H.mergeSaved(state.baseline,state.root,latest,{childView:!!state.viewKey})):edited;
+    H.validate(data);
+    const result=await ST.save(name,data);
+    // Refresh the shared model but retain the current visual context.
+    state.root=H.prepare(data,layoutOptions()).doc;
+    state.doc=H.graphAt(state.root,state.activityPath)||state.root;
+    state.baseline=JSON.parse(JSON.stringify(state.root));state.savedName=name;
+    return result;
+  }
   async function save() {
-    const name = ST.safeName($('#doc-name').value || state.name);
+    const name = state.viewKey ? state.name : ST.safeName($('#doc-name').value || state.name);
     state.name = name;
-    state.doc.meta.name = name;
+    state.root.meta.name = name;
     try {
-      const res = await ST.save(name, M.serialize(state.doc));
+      const res = await saveShared(name);
       state.dirty = false;
-      updateStatus();
+      updateStatus();render();
       toast(`已儲存「${res.name}」至 ${res.where.join(' ＋ ')}`);
     } catch (err) {
       toast(err.message, 5000);
@@ -1040,7 +1195,7 @@
     if (o) {
       if (!confirmDiscard()) return;
       try {
-        loadInput(await ST.load(o), o);
+        if(loadInput(await ST.load(o), o))state.savedName=o;
         $('#open-dialog').close();
         $('#sample-select').value = '';
       } catch (err) { toast(err.message); }
@@ -1158,7 +1313,7 @@
       case 'import': $('#file-input').click(); break;
       case 'paste-json': openPasteDialog(); break;
       case 'export-json':
-        download(ST.safeName(state.name) + '.json', JSON.stringify(M.serialize(state.doc), null, 2), 'application/json');
+        download(ST.safeName(state.name) + '.json', JSON.stringify(documentForSave(), null, 2), 'application/json');
         break;
       case 'export-svg': exportSVG(); break;
     }
@@ -1169,6 +1324,7 @@
     mutate(() => M.setShapeMode(state.doc, $('#opt-uml').checked ? 'uml' : 'rect'), { keepState: true });
   });
 
+  SAMPLES.list.push(...window.ActivityHierarchySamples);
   const sampleSel = $('#sample-select');
   sampleSel.innerHTML = '<option value="">— 選擇範例 —</option>' +
     SAMPLES.list.map(s => `<option value="${esc(s.name)}">${esc(s.title)}</option>`).join('');
@@ -1192,6 +1348,24 @@
   // ------------------------------------------------------------ startup --
   (async function start() {
     const params = new URLSearchParams(location.search);
+    if(params.has('activityPath') && params.has('doc')) {
+      const name=params.get('doc');
+      try {
+        const data=await ST.load(name);
+        if(!loadInput(data,name,true)) return;
+        state.savedName=name;
+        const path=JSON.parse(params.get('activityPath')), graph=H.graphAt(state.root,path);
+        if(!Array.isArray(path)||!path.length||!graph) throw Error('未知子活動');
+        state.activityPath=path; state.doc=graph; state.viewKey=params.get('view')||crypto.randomUUID();
+        let prefs; try {prefs=JSON.parse(localStorage.getItem(viewStorageKey())||'null');} catch(_){}
+        state.hierarchyView=H.newView(prefs||{}); state.dirty=false; state.sel=null;
+        $('#opt-uml').checked=shapeMode()!=='rect';
+        $('#doc-name').readOnly=true;
+        renderProps(); afterChange(); fit();
+        if(state.hierarchyView.viewport){state.view={...state.hierarchyView.viewport};render();}
+        return;
+      } catch(err){toast('無法開啟子活動：'+err.message,6000); return;}
+    }
     const sampleParam = params.get('sample');
     if (sampleParam) {
       sampleSel.value = sampleParam;
@@ -1201,12 +1375,67 @@
     const savedName = params.get('doc') || ST.lastName();
     if (savedName) {
       try {
-        if (loadInput(await ST.load(savedName), savedName)) return;
+        if (loadInput(await ST.load(savedName), savedName)) {state.savedName=savedName;return;}
       } catch (e) { /* fall through to default sample */ }
     }
-    sampleSel.value = 'order-fulfilment';
-    loadInput(SAMPLES.get('order-fulfilment'), 'order-fulfilment');
+    sampleSel.value = 'gh-nested';
+    loadInput(SAMPLES.get('gh-nested'), 'gh-nested');
   }());
 
-  window.__editor = { state, render, loadInput, save, M, AL, SAMPLES };
+  function changeDepth(depth) {
+    H.setDepth(state.root,state.hierarchyView,state.activityPath,depth);
+    state.nestedSel=null; select(null); render(); saveView();
+  }
+  $('#depth-select').addEventListener('change',e=>changeDepth(Number(e.target.value)));
+  $('#external-toggle').addEventListener('change',e=>{state.hierarchyView.external=e.target.checked;render();saveView();});
+  const menu=$('#hierarchy-menu');
+  function hideMenu(){menu.hidden=true;}
+  function findHierarchy(e){
+    // Hit the nearest dotted/solid boundary in screen pixels; a collapsed
+    // action is selectable over its entire body. Internal nodes take priority.
+    let best=null,dist=Infinity;
+    for(const el of svg.querySelectorAll('.hierarchy-boundary')){
+      const r=el.getBoundingClientRect(),x=e.clientX,y=e.clientY,inside=x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;
+      const d=inside?Math.min(x-r.left,r.right-x,y-r.top,r.bottom-y):Math.hypot(Math.max(r.left-x,0,x-r.right),Math.max(r.top-y,0,y-r.bottom));
+      const group=el.parentElement;
+      if((d<=4 || inside&&group.dataset.mode==='collapsed') && d<dist){best=group;dist=d;}
+    }
+    return best;
+  }
+  let menuPath=null;
+  svg.addEventListener('contextmenu',e=>{
+    if(!hasHierarchy())return;
+    const target=findHierarchy(e); if(!target)return;
+    e.preventDefault(); svg.focus({preventScroll:true});
+    menuPath=JSON.parse(target.dataset.hierarchyPath);
+    const mode=target.dataset.mode;
+    const actions=mode==='collapsed'?[['normal','Expand Subactivity'],['compact','Expand Compactly']]:
+      mode==='faded'||mode==='hidden'?[['normal','Show Subactivity Normally'],['collapsed','Collapse Subactivity']]:
+      mode==='compact'?[['normal','Expand Subactivity'],['collapsed','Collapse Subactivity']]:
+      [['collapsed','Collapse Subactivity'],['faded','Fade Subactivity'],['hidden','Hide Subactivity Contents']];
+    actions.push(['window','Open in New Window']);
+    menu.innerHTML='<strong>Subactivity Display</strong>'+actions.map(([cmd,label])=>`<button type="button" role="menuitem" data-command="${cmd}">${label}</button>`).join('');
+    menu.hidden=false; menu.style.left=Math.min(e.clientX,window.innerWidth-menu.offsetWidth-8)+'px'; menu.style.top=Math.min(e.clientY,window.innerHeight-menu.offsetHeight-8)+'px';
+  });
+  menu.addEventListener('click',async e=>{
+    const cmd=e.target.closest('[data-command]')?.dataset.command;
+    if(!cmd||!menuPath)return;
+    const path=menuPath.slice(); hideMenu();
+    if(cmd==='window'){
+      if(!state.viewKey)state.name=ST.safeName($('#doc-name').value||state.name);
+      const child=window.open('about:blank','_blank');
+      if(!child){toast('請允許瀏覽器開啟新視窗');return;}
+      try {
+        await saveShared(state.name);
+        state.dirty=false;updateStatus();render();
+        const url=new URL(location.href);url.search='';url.searchParams.set('doc',state.name);url.searchParams.set('activityPath',JSON.stringify(path));url.searchParams.set('view',crypto.randomUUID());
+        child.location.href=url.href;
+      } catch(err){child.close();toast('無法開啟子活動：'+err.message);}
+    } else {
+      state.hierarchyView.modes[JSON.stringify(path)]=cmd; render();saveView();
+    }
+  });
+  document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))hideMenu();});
+  window.addEventListener('keydown',e=>{if(e.key==='Escape')hideMenu();});
+  window.__editor = { state, render, loadInput, save, M, AL, SAMPLES, H, changeDepth };
 }());

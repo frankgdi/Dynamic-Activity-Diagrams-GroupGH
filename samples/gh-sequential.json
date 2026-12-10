@@ -1,0 +1,214 @@
+{
+  "format": "activity-diagram-layout",
+  "version": 2,
+  "has_saved_layout": true,
+  "layoutStatus": "auto",
+  "meta": {
+    "hierarchy": {
+      "rootId": "root",
+      "activities": {
+        "sub": {
+          "format": "activity-diagram-layout",
+          "version": 2,
+          "has_saved_layout": true,
+          "layoutStatus": "auto",
+          "meta": {
+            "layoutState": "restored"
+          },
+          "lanes": [
+            {
+              "id": "L",
+              "name": "Activity",
+              "x": 0,
+              "width": 400,
+              "height": 320,
+              "order": 0
+            }
+          ],
+          "nodes": [
+            {
+              "id": "validate",
+              "label": "Validate",
+              "x": 120,
+              "y": 90,
+              "type": "action",
+              "lane": "L",
+              "width": 126,
+              "height": 46
+            },
+            {
+              "id": "charge",
+              "label": "Charge",
+              "x": 120,
+              "y": 230,
+              "type": "action",
+              "lane": "L",
+              "width": 126,
+              "height": 46
+            }
+          ],
+          "edges": [
+            {
+              "id": "do",
+              "from": "validate",
+              "to": "charge",
+              "flowKind": "control",
+              "waypoints": [],
+              "manual": false,
+              "sourcePort": {
+                "side": "bottom",
+                "ratio": 0.5
+              },
+              "targetPort": {
+                "side": "top",
+                "ratio": 0.5
+              },
+              "isBackEdge": false,
+              "route": [
+                {
+                  "x": 183,
+                  "y": 136
+                },
+                {
+                  "x": 183,
+                  "y": 230
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "name": "gh-sequential",
+    "title": "GH 1 · Sequential subactivity",
+    "layoutState": "restored"
+  },
+  "lanes": [
+    {
+      "id": "L",
+      "name": "Activity",
+      "x": 0,
+      "width": 1440,
+      "height": 440,
+      "order": 0
+    }
+  ],
+  "nodes": [
+    {
+      "id": "receive",
+      "label": "Receive",
+      "x": 40,
+      "y": 350,
+      "type": "action",
+      "lane": "L",
+      "width": 126,
+      "height": 46
+    },
+    {
+      "id": "sub",
+      "label": "Process",
+      "x": 640,
+      "y": 350,
+      "type": "action",
+      "lane": "L",
+      "width": 126,
+      "height": 46,
+      "subactivityId": "sub",
+      "expandedGeometry": {
+        "width": 640,
+        "height": 560
+      },
+      "semanticType": "StructuredActivityNode"
+    },
+    {
+      "id": "ship",
+      "label": "Ship",
+      "x": 1240,
+      "y": 350,
+      "type": "action",
+      "lane": "L",
+      "width": 126,
+      "height": 46
+    }
+  ],
+  "edges": [
+    {
+      "id": "in",
+      "from": "receive",
+      "to": "sub",
+      "flowKind": "control",
+      "targetEndpoint": {
+        "activityId": "sub",
+        "nodeId": "validate",
+        "port": {
+          "side": "left",
+          "ratio": 0.5
+        }
+      },
+      "sourcePort": {
+        "side": "right",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "left",
+        "ratio": 0.4
+      },
+      "waypoints": [],
+      "manual": false,
+      "isBackEdge": false,
+      "route": [
+        {
+          "x": 166,
+          "y": 373
+        },
+        {
+          "x": 166,
+          "y": 368.4
+        },
+        {
+          "x": 640,
+          "y": 368.4
+        }
+      ]
+    },
+    {
+      "id": "out",
+      "from": "sub",
+      "to": "ship",
+      "flowKind": "control",
+      "sourceEndpoint": {
+        "activityId": "sub",
+        "nodeId": "charge",
+        "port": {
+          "side": "right",
+          "ratio": 0.5
+        }
+      },
+      "sourcePort": {
+        "side": "right",
+        "ratio": 0.6
+      },
+      "targetPort": {
+        "side": "left",
+        "ratio": 0.5
+      },
+      "waypoints": [],
+      "manual": false,
+      "isBackEdge": false,
+      "route": [
+        {
+          "x": 766,
+          "y": 377.6
+        },
+        {
+          "x": 766,
+          "y": 373
+        },
+        {
+          "x": 1240,
+          "y": 373
+        }
+      ]
+    }
+  ]
+}

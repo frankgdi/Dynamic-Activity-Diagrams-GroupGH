@@ -1,0 +1,482 @@
+{
+  "format": "activity-diagram-layout",
+  "version": 2,
+  "has_saved_layout": true,
+  "layoutStatus": "auto",
+  "meta": {
+    "hierarchy": {
+      "rootId": "root",
+      "activities": {
+        "sub": {
+          "format": "activity-diagram-layout",
+          "version": 2,
+          "has_saved_layout": true,
+          "layoutStatus": "auto",
+          "meta": {
+            "layoutState": "restored"
+          },
+          "lanes": [
+            {
+              "id": "L",
+              "name": "Activity",
+              "x": 0,
+              "width": 400,
+              "height": 320,
+              "order": 0
+            }
+          ],
+          "nodes": [
+            {
+              "id": "validate",
+              "label": "Validate",
+              "x": 120,
+              "y": 90,
+              "type": "action",
+              "lane": "L",
+              "width": 126,
+              "height": 46
+            },
+            {
+              "id": "charge",
+              "label": "Charge",
+              "x": 120,
+              "y": 230,
+              "type": "action",
+              "lane": "L",
+              "width": 126,
+              "height": 46
+            }
+          ],
+          "edges": [
+            {
+              "id": "do",
+              "from": "validate",
+              "to": "charge",
+              "flowKind": "control",
+              "waypoints": [],
+              "manual": false,
+              "sourcePort": {
+                "side": "bottom",
+                "ratio": 0.5
+              },
+              "targetPort": {
+                "side": "top",
+                "ratio": 0.5
+              },
+              "isBackEdge": false,
+              "route": [
+                {
+                  "x": 183,
+                  "y": 136
+                },
+                {
+                  "x": 183,
+                  "y": 230
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "name": "gh-multiple-boundary",
+    "title": "GH 6 · Multiple boundary flows",
+    "layoutState": "restored"
+  },
+  "lanes": [
+    {
+      "id": "L",
+      "name": "Activity",
+      "x": 0,
+      "width": 1440,
+      "height": 570,
+      "order": 0
+    }
+  ],
+  "nodes": [
+    {
+      "id": "receive",
+      "label": "Receive",
+      "x": 40,
+      "y": 350,
+      "type": "action",
+      "lane": "L",
+      "width": 126,
+      "height": 46
+    },
+    {
+      "id": "sub",
+      "label": "Process",
+      "x": 640,
+      "y": 350,
+      "type": "action",
+      "lane": "L",
+      "width": 126,
+      "height": 46,
+      "subactivityId": "sub",
+      "expandedGeometry": {
+        "width": 640,
+        "height": 560
+      },
+      "semanticType": "StructuredActivityNode"
+    },
+    {
+      "id": "ship",
+      "label": "Ship",
+      "x": 1240,
+      "y": 350,
+      "type": "action",
+      "lane": "L",
+      "width": 126,
+      "height": 46
+    },
+    {
+      "id": "data",
+      "label": "Order object",
+      "x": 40,
+      "y": 480,
+      "type": "action",
+      "lane": "L",
+      "width": 126,
+      "height": 46,
+      "semanticType": "ObjectNode"
+    },
+    {
+      "id": "log",
+      "label": "Audit",
+      "x": 1240,
+      "y": 480,
+      "type": "action",
+      "lane": "L",
+      "width": 126,
+      "height": 46
+    },
+    {
+      "id": "retry",
+      "label": "Retry",
+      "x": 40,
+      "y": 220,
+      "type": "action",
+      "lane": "L",
+      "width": 126,
+      "height": 46
+    },
+    {
+      "id": "result",
+      "label": "Result",
+      "x": 1240,
+      "y": 220,
+      "type": "action",
+      "lane": "L",
+      "width": 126,
+      "height": 46,
+      "semanticType": "ObjectNode"
+    }
+  ],
+  "edges": [
+    {
+      "id": "in",
+      "from": "receive",
+      "to": "sub",
+      "flowKind": "control",
+      "targetEndpoint": {
+        "activityId": "sub",
+        "nodeId": "validate",
+        "port": {
+          "side": "left",
+          "ratio": 0.5
+        }
+      },
+      "sourcePort": {
+        "side": "right",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "left",
+        "ratio": 0.4
+      },
+      "waypoints": [],
+      "manual": false,
+      "isBackEdge": false,
+      "route": [
+        {
+          "x": 166,
+          "y": 373
+        },
+        {
+          "x": 166,
+          "y": 368.4
+        },
+        {
+          "x": 640,
+          "y": 368.4
+        }
+      ]
+    },
+    {
+      "id": "out",
+      "from": "sub",
+      "to": "ship",
+      "flowKind": "control",
+      "sourceEndpoint": {
+        "activityId": "sub",
+        "nodeId": "charge",
+        "port": {
+          "side": "right",
+          "ratio": 0.5
+        }
+      },
+      "sourcePort": {
+        "side": "right",
+        "ratio": 0.6
+      },
+      "targetPort": {
+        "side": "left",
+        "ratio": 0.5
+      },
+      "waypoints": [],
+      "manual": false,
+      "isBackEdge": false,
+      "route": [
+        {
+          "x": 766,
+          "y": 377.6
+        },
+        {
+          "x": 766,
+          "y": 373
+        },
+        {
+          "x": 1240,
+          "y": 373
+        }
+      ]
+    },
+    {
+      "id": "in-object",
+      "from": "data",
+      "to": "sub",
+      "flowKind": "object",
+      "label": "Order",
+      "targetEndpoint": {
+        "activityId": "sub",
+        "nodeId": "validate",
+        "port": {
+          "side": "top",
+          "ratio": 0.5
+        }
+      },
+      "targetPort": {
+        "side": "right",
+        "ratio": 0.5
+      },
+      "waypoints": [
+        {
+          "x": 780,
+          "y": 503
+        },
+        {
+          "x": 780,
+          "y": 373
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "right",
+        "ratio": 0.5
+      },
+      "isBackEdge": true,
+      "route": [
+        {
+          "x": 166,
+          "y": 503
+        },
+        {
+          "x": 780,
+          "y": 503
+        },
+        {
+          "x": 780,
+          "y": 373
+        },
+        {
+          "x": 766,
+          "y": 373
+        }
+      ]
+    },
+    {
+      "id": "out-object",
+      "from": "sub",
+      "to": "result",
+      "flowKind": "object",
+      "label": "Receipt",
+      "sourceEndpoint": {
+        "activityId": "sub",
+        "nodeId": "charge",
+        "port": {
+          "side": "top",
+          "ratio": 0.5
+        }
+      },
+      "sourcePort": {
+        "side": "right",
+        "ratio": 0.25
+      },
+      "waypoints": [
+        {
+          "x": 1226,
+          "y": 361.5
+        },
+        {
+          "x": 1226,
+          "y": 280
+        },
+        {
+          "x": 1380,
+          "y": 280
+        },
+        {
+          "x": 1380,
+          "y": 243
+        }
+      ],
+      "manual": false,
+      "targetPort": {
+        "side": "right",
+        "ratio": 0.5
+      },
+      "isBackEdge": true,
+      "route": [
+        {
+          "x": 766,
+          "y": 361.5
+        },
+        {
+          "x": 1226,
+          "y": 361.5
+        },
+        {
+          "x": 1226,
+          "y": 280
+        },
+        {
+          "x": 1380,
+          "y": 280
+        },
+        {
+          "x": 1380,
+          "y": 243
+        },
+        {
+          "x": 1366,
+          "y": 243
+        }
+      ]
+    },
+    {
+      "id": "retry-flow",
+      "from": "retry",
+      "to": "sub",
+      "flowKind": "control",
+      "targetEndpoint": {
+        "activityId": "sub",
+        "nodeId": "validate",
+        "port": {
+          "side": "top",
+          "ratio": 0.5
+        }
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      },
+      "waypoints": [
+        {
+          "x": 103,
+          "y": 314
+        },
+        {
+          "x": 703,
+          "y": 314
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "isBackEdge": false,
+      "route": [
+        {
+          "x": 103,
+          "y": 266
+        },
+        {
+          "x": 103,
+          "y": 314
+        },
+        {
+          "x": 703,
+          "y": 314
+        },
+        {
+          "x": 703,
+          "y": 350
+        }
+      ]
+    },
+    {
+      "id": "audit-flow",
+      "from": "sub",
+      "to": "log",
+      "flowKind": "control",
+      "sourceEndpoint": {
+        "activityId": "sub",
+        "nodeId": "charge",
+        "port": {
+          "side": "bottom",
+          "ratio": 0.5
+        }
+      },
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "waypoints": [
+        {
+          "x": 703,
+          "y": 466
+        },
+        {
+          "x": 1303,
+          "y": 466
+        }
+      ],
+      "manual": false,
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      },
+      "isBackEdge": false,
+      "route": [
+        {
+          "x": 703,
+          "y": 396
+        },
+        {
+          "x": 703,
+          "y": 466
+        },
+        {
+          "x": 1303,
+          "y": 466
+        },
+        {
+          "x": 1303,
+          "y": 480
+        }
+      ]
+    }
+  ]
+}

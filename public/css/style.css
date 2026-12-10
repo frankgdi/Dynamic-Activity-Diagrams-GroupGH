@@ -320,3 +320,27 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.42); }
   #sidebar { width: auto; max-height: 42vh; border-left: 0; border-top: 1px solid var(--border); }
   .toolbar .group + .group { border-left: 0; padding-left: 0; }
 }
+
+/* Hierarchy navigation, isolated from the original editor's styles. */
+.hierarchy-controls { position:absolute; top:12px; right:12px; z-index:2; padding:7px 10px; border:1px solid #cbd5e1; border-radius:7px; background:#fff; display:flex; align-items:center; gap:12px; font-size:12px; box-shadow:0 2px 7px #0f172a15; }
+.hierarchy-controls[hidden], #external-option[hidden], #hierarchy-menu[hidden] { display:none; }
+.hierarchy-boundary { fill:#f8fafc; stroke:#2563eb; stroke-width:1.7; cursor:grab; }
+.hierarchy-normal > .hierarchy-boundary, .hierarchy-compact > .hierarchy-boundary { stroke-dasharray:2 4; }
+.hierarchy-collapsed > .hierarchy-boundary { stroke-width:3.5; fill:#eff6ff; }
+.hierarchy-instance.selected > .hierarchy-boundary { stroke:#f97316; }
+.hierarchy-title { font-size:12px; font-weight:700; fill:#1e40af; }
+.hierarchy-content .node { cursor:grab; }
+.hierarchy-content .node .shape-rect { fill:#eff6ff; }
+.nested-selected .shape-rect, .nested-selected .shape-diamond, .nested-selected .shape-dark { stroke:#f97316; stroke-width:3; }
+.boundary-continuation { fill:none; stroke:#334155; stroke-width:1.6; pointer-events:none; }
+.object-flow { stroke:#087d78 !important; stroke-dasharray:5 3; }
+.node .object-node { fill:#ecfdf5; stroke:#087d78; }
+.external-placeholder { fill:#f0fdfa; stroke:#087d78; stroke-dasharray:3 2; }
+.external-connection text { font-size:11px; pointer-events:none; }
+.external-connection .external-label { font-size:9px; fill:#0f766e; }
+#hierarchy-menu { position:fixed; z-index:100; min-width:215px; background:white; border:1px solid #cbd5e1; border-radius:8px; box-shadow:0 8px 24px #0f172a26; padding:6px; color:#1e293b; }
+#hierarchy-menu strong { display:block; padding:7px 9px; font-size:12px; color:#64748b; }
+#hierarchy-menu button { display:block; width:100%; text-align:left; background:transparent; border:0; padding:8px 9px; border-radius:4px; cursor:pointer; color:#1e293b; }
+#hierarchy-menu button:hover, #hierarchy-menu button:focus-visible { background:#dbeafe; }
+.hierarchy-instance:not(.hierarchy-collapsed) > .hierarchy-boundary { pointer-events:stroke; stroke-width:2; }
+.activity-context { font-weight:700; color:#1e40af; max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

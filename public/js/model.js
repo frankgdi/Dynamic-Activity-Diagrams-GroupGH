@@ -113,7 +113,9 @@
       o.id = String(pick(o, ['id', 'key', 'name']) ?? ('N' + (i + 1)));
       const rawLabel = pick(o, ['label', 'name', 'text', 'title']);
       o.label = rawLabel !== undefined ? String(rawLabel) : o.id;
-      o.type = AL.normType(pick(o, ['type', 'kind', 'nodeType']));
+      const originalType = pick(o, ['type', 'kind', 'nodeType']);
+      o.type = AL.normType(originalType);
+      if (originalType && /^(structuredactivitynode|callbehavioraction|objectnode|object)$/i.test(String(originalType).replace(/[\s_-]/g, ''))) o.semanticType = o.semanticType || String(originalType);
       if (o.type !== 'action' && rawLabel === undefined && /^(start|end|initial|final|fork|join|merge)/i.test(o.id)) {
         o.label = '';
       }
