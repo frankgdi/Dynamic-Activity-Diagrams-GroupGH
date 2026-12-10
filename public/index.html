@@ -60,6 +60,10 @@
     <div id="canvas-wrap">
       <svg id="canvas" xmlns="http://www.w3.org/2000/svg" tabindex="0" aria-label="Activity diagram canvas"></svg>
       <div id="mode-hint" hidden></div>
+      <div id="hierarchy-controls" class="hierarchy-controls" hidden>
+        <span id="activity-context" class="activity-context"></span><label>Hierarchy depth <select id="depth-select"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
+        <label id="external-option" hidden><input type="checkbox" id="external-toggle" checked> Show External Connections</label>
+      </div>
       <div class="zoom-bar">
         <button id="btn-zoom-out" title="縮小">−</button>
         <span id="zoom-label">100%</span>
@@ -98,6 +102,7 @@
       <section class="panel help">
         <h2>操作提示</h2>
         <ul>
+          <li><b>階層導覽</b>：選擇 GH 範例；右鍵粗框節點或虛線邊界，展開、收合、淡化或開啟新視窗。畫布聚焦後按 <code>1/2/3</code> 切換階層深度，<code>Ctrl + / −</code> 縮放。</li>
           <li><b>拖曳節點</b>：跨泳道自動變更歸屬；自動磁吸對齊相連節點（按住 <code>Shift</code> 暫停磁吸）</li>
           <li><b>調整泳道</b>：拖曳標題或點 <code>◀</code> <code>▶</code> 換順序；拖曳泳道右邊線調寬度</li>
           <li><b>調整箭頭</b>：點選連線後拖曳<b>方形把手</b>平移線段；雙擊<b>圓形轉折點</b>移除多餘彎折</li>
@@ -146,6 +151,9 @@
   <script src="js/model.js"></script>
   <script src="js/samples.js"></script>
   <script src="js/storage.js"></script>
+  <div id="hierarchy-menu" role="menu" hidden></div>
+  <script src="js/hierarchy.js"></script>
+  <script src="js/hierarchy-samples.js"></script>
   <script src="js/editor.js"></script>
 </body>
 </html>

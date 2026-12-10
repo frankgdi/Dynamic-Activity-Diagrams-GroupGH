@@ -217,3 +217,52 @@ data/                      伺服器存檔位置
 - 交叉感知重繞只移動連線、不移動節點。
 
 詳見 [docs/comparison.md](docs/comparison.md) 第 5 節。
+
+## Group G & H — Hierarchical Activity Diagram Navigation and Display
+
+This extension adds hierarchical **presentation and navigation** to the existing Activity Diagram Studio. The original renderer, layout engine, node/edge editing, and storage backends are retained. You do not need any additional packages.
+
+### Quick demo
+
+Start the Node server (Node.js 18+):
+
+```powershell
+npm start
+```
+
+Open <http://127.0.0.1:8080/?sample=gh-nested>. The first launch also defaults to the three-level GH example. To return to the original diagrams, select an original sample from the drop-down. If a saved document already exists, it is restored normally.
+
+| Operation | How to use |
+| --- | --- |
+| Normal expansion | Right-click a thick-bordered hierarchical action → **Expand Subactivity** |
+| Collapse | Right-click the dotted boundary → **Collapse Subactivity** |
+| Fade | Right-click a full-expanded boundary → **Fade Subactivity** |
+| Hide | Right-click a full-expanded boundary → **Hide Subactivity Contents** |
+| Restore | Right-click a faded/hidden boundary → **Show Subactivity Normally** |
+| Compact expansion | Right-click a collapsed hierarchy → **Expand Compactly** |
+| Change hierarchy depth | Click the canvas, press **1**, **2** or **3**, or use the hierarchy-depth selector |
+| Zoom | Mouse wheel towards the pointer, zoom buttons, or **Ctrl + Plus / Minus** with the canvas focused |
+| Pan | Left-drag empty background; middle-drag or Alt+drag also works |
+| Drag nodes | Ordinary node dragging remains available; drag internal nodes using local coordinates |
+| Separate browser view | Right-click a hierarchy → **Open in New Window** (allow popups if prompted) |
+| Show external flows | Toggle **Show External Connections** in a child window |
+| Save/restore | Ctrl+S / Save, then Open the same named document; child views keep independent navigation preferences |
+
+Depth 1 collapses all hierarchies in the active view. Depth 2 and 3 compactly expand the specified number of levels; manually changing a mode afterwards is allowed. Depth changes do not reset zoom/pan. Compact diagrams use uniform SVG scale, not layout regeneration.
+
+### Acceptance examples
+
+Each example is built into the sample selector and is also available as an importable JSON document:
+
+| Sample | Test focus |
+| --- | --- |
+| `gh-sequential.json` | Normal, collapse, fade, hide, restore; original geometry |
+| `gh-nested.json` | Three levels; recursive compact display, depth keys, nested child windows |
+| `gh-decision.json` | Decision / merge and guard labels |
+| `gh-parallel.json` | Fork / join and separate flows |
+| `gh-object-flow.json` | Control flow and object flow; object nodes and external placeholders |
+| `gh-multiple-boundary.json` | Three incoming and three outgoing flows with distinct edge identities |
+
+### Developer integration
+
+See [Group GH hierarchy format and demo checklist](docs/group-gh.md) for the model contract, file responsibilities, testing and known limitations. Run `npm test` to run both the legacy tests and new hierarchy/model/editor contract tests.
